@@ -1,0 +1,5 @@
+\\wsl.localhost\Ubuntu\home\lgeniaux\code\csharp\AcTrainer\bin\Release\net9.0\win-x86\publish\AcTrainer.exe
+\\wsl.localhost\Ubuntu\home\lgeniaux\code\csharp\AcTrainer\bin\Release\net9.0\win-x86\publish\AcTrainer.dll
+\\wsl.localhost\Ubuntu\home\lgeniaux\code\csharp\AcTrainer\bin\Release\net9.0\win-x86\publish\AcTrainer.deps.json
+\\wsl.localhost\Ubuntu\home\lgeniaux\code\csharp\AcTrainer\bin\Release\net9.0\win-x86\publish\AcTrainer.runtimeconfig.json
+\\wsl.localhost\Ubuntu\home\lgeniaux\code\csharp\AcTrainer\bin\Release\net9.0\win-x86\publish\AcTrainer.pdb
