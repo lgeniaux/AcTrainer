@@ -18,6 +18,14 @@ class Program
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool ReadProcessMemory(
+        IntPtr hProcess,
+        IntPtr lpBaseAddress,
+        [Out] byte[] lpBuffer,
+        int dwSize,
+        out int lpNumberOfBytesRead);
+
     private static void ShowMenu()
     {
         Console.WriteLine("[1] Read HP  [2] Set HP  [3] Quit");
@@ -47,6 +55,15 @@ class Program
         return processHandle;
     }
 
+    private static int? ReadIntFromProcess(IntPtr processHandle, IntPtr adress)
+    {
+        byte[] buffer = new byte[4]; // int = 4 octets
+        if (ReadProcessMemory(processHandle, adress, buffer, 4, out int bytesRead) && bytesRead == 4)
+            return BitConverter.ToInt32(buffer, 0);
+        Console.WriteLine(Marshal.GetLastWin32Error());
+        return null;
+    }
+
     static void Main()
     {
         IntPtr processHandle = HookProcess("ac_client");
@@ -56,8 +73,7 @@ class Program
             return;
         }
 
-        int healthAddr = 0x50C3E8;
-        int healthValue = 100;
+        int healthAddr = 0x0088E45C;
 
         try
         {
@@ -68,6 +84,9 @@ class Program
                 switch (input)
                 {
                     case "1":
+                        int? healthValue = ReadIntFromProcess(processHandle, (IntPtr)healthAddr);
+                        if (healthValue == null)
+                            return; 
                         Console.WriteLine($"HP at 0x{healthAddr:X} = {healthValue}");
                         break;
                     case "2":
