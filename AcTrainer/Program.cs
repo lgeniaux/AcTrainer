@@ -3,164 +3,119 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
 
-
-class Program
+namespace AcTrainer
 {
-    private const uint PROCESS_VM_READ = 0x0010;
-    private const uint PROCESS_VM_WRITE = 0x0020;
-    private const uint PROCESS_VM_OPERATION = 0x0008;
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern IntPtr OpenProcess(
-        uint dwDesiredAccess,
-        bool bInheritHandle,
-        uint dwProcessId);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool CloseHandle(IntPtr hObject);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    static extern bool ReadProcessMemory(
-        IntPtr hProcess,
-        IntPtr lpBaseAddress,
-        [Out] byte[] lpBuffer,
-        int dwSize,
-        out int lpNumberOfBytesRead);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    public static extern bool WriteProcessMemory(
-        IntPtr hProcess,
-        IntPtr lpBaseAddress,
-        byte[] lpBuffer,
-        int dwSize,
-        out int lpNumberOfBytesWritten);
-
-    private static void ShowMenu(bool godMode)
+    class Program
     {
-        Console.WriteLine($"[1] Read HP  [2] Set HP  [3] God Mode [{(godMode ? "ON" : "OFF")}]  [4] Quit");
-        Console.Write("> ");
-    }
+        private const uint PROCESS_VM_READ = 0x0010;
+        private const uint PROCESS_VM_WRITE = 0x0020;
+        private const uint PROCESS_VM_OPERATION = 0x0008;
 
-    // Returns (handle, process) — process is needed for MainModule.BaseAddress (pointer chains)
-    private static (IntPtr handle, Process? process) HookProcess(string processName)
-    {
-        Process[] processlist = Process.GetProcessesByName(processName);
-        if (processlist.Length == 0)
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr OpenProcess(
+            uint dwDesiredAccess,
+            bool bInheritHandle,
+            uint dwProcessId);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool CloseHandle(IntPtr hObject);
+
+        private static void ShowMenu(CheatToggle health, CheatToggle armor, CheatToggle ammo, CheatToggle grenades)
         {
-            Console.WriteLine($"{processName} not found. Start AssaultCube first.");
-            return (IntPtr.Zero, null);
+            Console.WriteLine($"[1] God Mode  [{(health.IsEnabled   ? "ON" : "OFF")}]");
+            Console.WriteLine($"[2] Armor     [{(armor.IsEnabled    ? "ON" : "OFF")}]");
+            Console.WriteLine($"[3] Ammo      [{(ammo.IsEnabled     ? "ON" : "OFF")}]");
+            Console.WriteLine($"[4] Grenades  [{(grenades.IsEnabled ? "ON" : "OFF")}]");
+            Console.WriteLine($"[0] Quit");
+            Console.Write("> ");
         }
 
-        Process process = processlist[0];
-        uint pid = (uint)process.Id;
-
-        IntPtr processHandle = OpenProcess(PROCESS_VM_READ | PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid);
-        if (processHandle == IntPtr.Zero)
+        private static (IntPtr handle, Process? process) HookProcess(string processName)
         {
-            Console.WriteLine($"OpenProcess failed, err={Marshal.GetLastWin32Error()}");
-            return (IntPtr.Zero, null);
-        }
-
-        Console.WriteLine($"Connected to {processName}.exe | PID: {pid}");
-        return (processHandle, process);
-    }
-
-    private static int? ReadIntFromMemory(IntPtr processHandle, IntPtr adress)
-    {
-        byte[] buffer = new byte[4]; // int = 4 octets
-        if (ReadProcessMemory(processHandle, adress, buffer, 4, out int bytesRead) && bytesRead == buffer.Length)
-            return BitConverter.ToInt32(buffer, 0);
-        Console.WriteLine($"ReadProcessMemory failed, err={Marshal.GetLastWin32Error()}");
-        return null;
-    }
-
-    private static bool WriteIntToMemory(IntPtr processHandle, IntPtr adress, int value)
-    {
-        byte[] buffer = BitConverter.GetBytes(value);
-        if (WriteProcessMemory(processHandle, adress, buffer, 4, out int bytesWritten) && bytesWritten == buffer.Length)
-            return true;
-        Console.WriteLine($"WriteProcessMemory failed, err={Marshal.GetLastWin32Error()}");
-        return false;
-    }
-
-
-    static void Main()
-    {
-        var (processHandle, game) = HookProcess("ac_client");
-        if (processHandle == IntPtr.Zero || game == null)
-        {
-            Console.WriteLine("Failed to open process.");
-            return;
-        }
-
-        IntPtr moduleBaseAddr = game.MainModule!.BaseAddress;
-        IntPtr staticBasePtr = moduleBaseAddr + 0x17E0A8;
-        int? raw = ReadIntFromMemory(processHandle, staticBasePtr);
-        if (raw == null)
-        {
-            Console.WriteLine("Failed to resolve player pointer.");
-            return;
-        }
-        IntPtr playerEntityAddr = (IntPtr)raw.Value;
-        IntPtr healthAddr = playerEntityAddr + 0xEC;
-        bool godMode = false;
-
-        Thread godModeThread = new Thread(() =>
-        {
-            while (true)
+            Process[] processlist = Process.GetProcessesByName(processName);
+            if (processlist.Length == 0)
             {
-                if (godMode)
-                    WriteIntToMemory(processHandle, (IntPtr)healthAddr, 1000);
-                Thread.Sleep(100);
+                Console.WriteLine($"{processName} not found. Start AssaultCube first.");
+                return (IntPtr.Zero, null);
             }
-        });
-        godModeThread.IsBackground = true;
-        godModeThread.Start();
 
-        try
-        {
-            while (true)
+            Process process = processlist[0];
+            uint pid = (uint)process.Id;
+
+            IntPtr processHandle = OpenProcess(PROCESS_VM_READ | PROCESS_VM_OPERATION | PROCESS_VM_WRITE, false, pid);
+            if (processHandle == IntPtr.Zero)
             {
+                Console.WriteLine($"OpenProcess failed, err={Marshal.GetLastWin32Error()}");
+                return (IntPtr.Zero, null);
+            }
 
-                ShowMenu(godMode);
-                string? input = Console.ReadLine();
-                switch (input)
+            Console.WriteLine($"Connected to {processName}.exe | PID: {pid}");
+            return (processHandle, process);
+        }
+
+        static void Main()
+        {
+            var (processHandle, game) = HookProcess("ac_client");
+            if (processHandle == IntPtr.Zero || game == null)
+            {
+                Console.WriteLine("Failed to open process.");
+                return;
+            }
+
+            var memory = new MemoryClient(processHandle);
+
+            IntPtr moduleBaseAddr = game.MainModule!.BaseAddress;
+            IntPtr playerBasePtr = moduleBaseAddr + 0x17E0A8;
+            int? playerEntityAddr = memory.ReadInt(playerBasePtr);
+            if (playerEntityAddr == null)
+            {
+                Console.WriteLine("Failed to resolve player pointer.");
+                return;
+            }
+
+            var player = new PlayerAddresses((IntPtr)playerEntityAddr.Value);
+            var healthToggle = new CheatToggle(player.Health, 1000, memory);
+            var armorToggle = new CheatToggle(player.Armor, 200, memory);
+            var ammoToggle = new CheatToggle(player.Ammo, 100, memory);
+            var grenadesToggle = new CheatToggle(player.Grenades, 50, memory);
+
+            try
+            {
+                while (true)
                 {
-                    case "1":
-                        int? healthValue = ReadIntFromMemory(processHandle, (IntPtr)healthAddr);
-                        if (healthValue == null)
+                    ShowMenu(healthToggle, armorToggle, ammoToggle, grenadesToggle);
+                    string? input = Console.ReadLine();
+                    switch (input)
+                    {
+                        case "1":
+                            healthToggle.Toggle();
+                            Console.WriteLine($"God Mode {(healthToggle.IsEnabled ? "ON" : "OFF")}");
                             break;
-                        Console.WriteLine($"HP @ 0x{healthAddr:X} = {healthValue}");
-                        break;
-                    case "2":
-                        Console.WriteLine("New HP value:");
-                        string? answer = Console.ReadLine();
-                        if (int.TryParse(answer, out int newHealthValue))
-                        {
-                            if (WriteIntToMemory(processHandle, (IntPtr)healthAddr, newHealthValue))
-                                Console.WriteLine($"HP set to {newHealthValue}");
-                        }
-                        else
-                        {
-                            Console.WriteLine("Invalid number.");
-                        }
-                        break;
-                    case "3":
-                        godMode = !godMode;
-                        Console.WriteLine(godMode ? "God Mode ON" : "God Mode OFF");
-                        break;
-                    case "4":
-                        return;
-                    default:
-                        Console.WriteLine("Invalid choice.");
-                        break;
+                        case "2":
+                            armorToggle.Toggle();
+                            Console.WriteLine($"Armor {(armorToggle.IsEnabled ? "ON" : "OFF")}");
+                            break;
+                        case "3":
+                            ammoToggle.Toggle();
+                            Console.WriteLine($"Ammo {(ammoToggle.IsEnabled ? "ON" : "OFF")}");
+                            break;
+                        case "4":
+                            grenadesToggle.Toggle();
+                            Console.WriteLine($"Grenades {(grenadesToggle.IsEnabled ? "ON" : "OFF")}");
+                            break;
+                        case "0":
+                            return;
+                        default:
+                            Console.WriteLine("Invalid choice.");
+                            break;
+                    }
                 }
             }
-        }
-        finally
-        {
-            if (processHandle != IntPtr.Zero)
-                CloseHandle(processHandle);
+            finally
+            {
+                if (processHandle != IntPtr.Zero)
+                    CloseHandle(processHandle);
+            }
         }
     }
 }
