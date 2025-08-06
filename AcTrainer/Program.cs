@@ -41,13 +41,14 @@ class Program
         Console.Write("> ");
     }
 
-    private static IntPtr HookProcess(string processName)
+    // Returns (handle, process) — process is needed for MainModule.BaseAddress (pointer chains)
+    private static (IntPtr handle, Process? process) HookProcess(string processName)
     {
         Process[] processlist = Process.GetProcessesByName(processName);
         if (processlist.Length == 0)
         {
             Console.WriteLine($"{processName} not found. Start AssaultCube first.");
-            return IntPtr.Zero;
+            return (IntPtr.Zero, null);
         }
 
         Process process = processlist[0];
@@ -57,17 +58,17 @@ class Program
         if (processHandle == IntPtr.Zero)
         {
             Console.WriteLine($"OpenProcess failed, err={Marshal.GetLastWin32Error()}");
-            return IntPtr.Zero;
+            return (IntPtr.Zero, null);
         }
 
         Console.WriteLine($"Connected to {processName}.exe | PID: {pid}");
-        return processHandle;
+        return (processHandle, process);
     }
 
     private static int? ReadIntFromMemory(IntPtr processHandle, IntPtr adress)
     {
         byte[] buffer = new byte[4]; // int = 4 octets
-        if (ReadProcessMemory(processHandle, adress, buffer, 4, out int bytesRead) && bytesRead == 4)
+        if (ReadProcessMemory(processHandle, adress, buffer, 4, out int bytesRead) && bytesRead == buffer.Length)
             return BitConverter.ToInt32(buffer, 0);
         Console.WriteLine($"ReadProcessMemory failed, err={Marshal.GetLastWin32Error()}");
         return null;
@@ -82,16 +83,26 @@ class Program
         return false;
     }
 
+
     static void Main()
     {
-        IntPtr processHandle = HookProcess("ac_client");
-        if (processHandle == IntPtr.Zero)
+        var (processHandle, game) = HookProcess("ac_client");
+        if (processHandle == IntPtr.Zero || game == null)
         {
             Console.WriteLine("Failed to open process.");
             return;
         }
 
-        int healthAddr = 0x0088E45C;
+        IntPtr moduleBaseAddr = game.MainModule!.BaseAddress;
+        IntPtr staticBasePtr = moduleBaseAddr + 0x17E0A8;
+        int? raw = ReadIntFromMemory(processHandle, staticBasePtr);
+        if (raw == null)
+        {
+            Console.WriteLine("Failed to resolve player pointer.");
+            return;
+        }
+        IntPtr playerEntityAddr = (IntPtr)raw.Value;
+        IntPtr healthAddr = playerEntityAddr + 0xEC;
         bool godMode = false;
 
         Thread godModeThread = new Thread(() =>
@@ -109,7 +120,7 @@ class Program
         try
         {
             while (true)
-            {   
+            {
 
                 ShowMenu(godMode);
                 string? input = Console.ReadLine();
