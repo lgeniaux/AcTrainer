@@ -5,13 +5,14 @@ namespace AcTrainer
     class Program
     {
 
-        private static void ShowMenu(CheatToggle health, CheatToggle armor, CheatToggle ammo, CheatToggle grenades)
+        private static void ShowMenu(CheatToggle health, CheatToggle armor, CheatToggle ammo, CheatToggle grenades, Esp esp)
         {
             Console.WriteLine($"[1] God Mode  [{(health.IsEnabled   ? "ON" : "OFF")}]");
             Console.WriteLine($"[2] Armor     [{(armor.IsEnabled    ? "ON" : "OFF")}]");
             Console.WriteLine($"[3] Ammo      [{(ammo.IsEnabled     ? "ON" : "OFF")}]");
             Console.WriteLine($"[4] Grenades  [{(grenades.IsEnabled ? "ON" : "OFF")}]");
             Console.WriteLine($"[5] Read Bots Infos");
+            Console.WriteLine($"[6] ESP       [{(esp.IsEnabled      ? "ON" : "OFF")}]");
             Console.WriteLine($"[0] Quit");
             Console.Write("> ");
         }
@@ -29,8 +30,6 @@ namespace AcTrainer
 
             IntPtr moduleBaseAddr = game.MainModule!.BaseAddress;
             IntPtr playerBasePtr = moduleBaseAddr + GameOffsets.PlayerPtr;
-            IntPtr entityListBasePtr = moduleBaseAddr + GameOffsets.EntityList;
-            int? entityListAddr = memory.ReadInt(entityListBasePtr);
             int? playerEntityAddr = memory.ReadInt(playerBasePtr);
             if (playerEntityAddr == null)
             {
@@ -44,13 +43,15 @@ namespace AcTrainer
             var armorToggle = new CheatToggle(player.Armor, 200, memory);
             var ammoToggle = new CheatToggle(player.Ammo, 100, memory);
             var grenadesToggle = new CheatToggle(player.Grenades, 50, memory);
+            var esp = new Esp(memory, moduleBaseAddr, game.MainWindowHandle);
 
             try
             {
                 while (true)
                 {
                     int? numEntities =  memory.ReadInt(moduleBaseAddr + GameOffsets.EntityCount);
-                    ShowMenu(healthToggle, armorToggle, ammoToggle, grenadesToggle);
+                    int? entityListAddr = memory.ReadInt(moduleBaseAddr + GameOffsets.EntityList);
+                    ShowMenu(healthToggle, armorToggle, ammoToggle, grenadesToggle, esp);
                     string? input = Console.ReadLine();
                     switch (input)
                     {
@@ -76,6 +77,10 @@ namespace AcTrainer
                                 var bot = new PlayerAddresses((IntPtr)memory.ReadInt(entityListAddr.Value + (i * 4)));
                                 Console.WriteLine($"Bot {i}: HP = {memory.ReadInt(bot.Health)} | X = {memory.ReadFloat(bot.X)} | Y = {memory.ReadFloat(bot.Y)} | Z = {memory.ReadFloat(bot.Z)}");
                             }
+                            break;
+                        case "6":
+                            esp.Toggle();
+                            Console.WriteLine($"ESP {(esp.IsEnabled ? "ON" : "OFF")}");
                             break;
                         case "0":
                             return;

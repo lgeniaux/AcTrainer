@@ -85,6 +85,19 @@ namespace AcTrainer
             return null;
         }
 
+        public float[]? ReadFloatArray(IntPtr address, int count)
+        {
+            byte[] buffer = new byte[count * 4];
+            if (ReadProcessMemory(_handle, address, buffer, buffer.Length, out int bytesRead) && bytesRead == buffer.Length)
+            {
+                float[] result = new float[count];
+                for (int i = 0; i < count; i++)
+                    result[i] = BitConverter.ToSingle(buffer, i * 4);
+                return result;
+            }
+            return null;
+        }
+
         public bool WriteInt(IntPtr address, int value)
         {
             byte[] buffer = BitConverter.GetBytes(value);
